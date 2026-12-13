@@ -1,0 +1,31 @@
+#!/bin/bash
+# miletos-latency-check [SECONDS] - show the low-latency tuning and, as root,
+# measure scheduling latency on the isolated CPUs with cyclictest.
+secs=${1:-30}
+. /usr/lib/miletos/cpulist
+HOUSEKEEPING_CPUS="" ISOLATED_CPUS=""
+[ -r /run/miletos/lowlatency.env ] && . /run/miletos/lowlatency.env
+row() { printf '%-22s %s\n' "$1" "$2"; }
+echo "ΜΙΛΗΤΟΣ low-latency check"
+row "kernel" "$(uname -r)"
+row "preemption" "$(uname -v | grep -o 'PREEMPT_RT' || echo 'NOT real-time')"
+row "housekeeping CPUs" "${HOUSEKEEPING_CPUS:-?}"
+row "isolated CPUs" "${ISOLATED_CPUS:-none}"
+row "boot isolcpus" "$(cat /sys/devices/system/cpu/isolated 2>/dev/null)"
+row "nohz_full" "$(cat /sys/devices/system/cpu/nohz_full 2>/dev/null)"
+row "governors" "$(cat /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor 2>/dev/null | sort -u | tr '\n' ' ')"
+row "huge pages (2 MiB)" "$(awk '/HugePages_Total/{t=$2} /HugePages_Free/{f=$2} END{print t" total, "f" free"}' /proc/meminfo)"
+row "THP" "$(sed 's/.*\[\(.*\)\].*/\1/' /sys/kernel/mm/transparent_hugepage/enabled 2>/dev/null)"
+row "PTP clocks" "$(ls /dev/ptp* 2>/dev/null | tr '\n' ' ')"
+if command -v chronyc >/dev/null; then
+  row "clock" "$(chronyc -n tracking 2>/dev/null | awk -F': *' '/^System time/{print $2}')"
+fi
+if [ "$(id -u)" != 0 ]; then echo "(run as root to measure latency)"; exit 0; fi
+if ! command -v cyclictest >/dev/null; then echo "cyclictest not installed"; exit 0; fi
+cpus=${ISOLATED_CPUS:-$(cat /sys/devices/system/cpu/online)}
+t=$(cpulist_expand "$cpus" | wc -l)
+echo
+echo "cyclictest on CPUs $cpus for ${secs}s (SCHED_FIFO 95, 200 us interval)..."
+cyclictest -m -q -p95 -i200 -D"${secs}s" -a "$cpus" -t "$t" \
+  | awk '/^T:/{for(i=1;i<=NF;i++){if($i=="Max:")m=$(i+1); if($i=="Avg:")a=$(i+1)}
+         printf "  %-8s avg %4s us   max %4s us\n", $1" "$2, a, m}'

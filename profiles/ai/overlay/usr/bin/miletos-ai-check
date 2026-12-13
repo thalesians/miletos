@@ -1,0 +1,27 @@
+#!/bin/bash
+# miletos-ai-check - show the local AI setup and ask the model one question.
+row() { printf '%-16s %s\n' "$1" "$2"; }
+PORT=8080 MODEL=""
+# shellcheck source=/dev/null
+. /etc/miletos/llm.conf 2>/dev/null
+echo "ΜΙΛΗΤΟΣ local AI check"
+row "llama.cpp" "$(/opt/miletos/llama.cpp/llama-server --version 2>&1 | grep -m1 -o 'version: .*' || echo missing)"
+row "opencode" "$(/usr/local/bin/opencode --version 2>/dev/null || echo missing)"
+row "aider" "$(/usr/local/bin/aider --version 2>/dev/null || echo missing)"
+row "server" "$(systemctl is-active miletos-llm) (model: ${MODEL:-none}, port $PORT)"
+row "GPUs (Vulkan)" "$(vulkaninfo --summary 2>/dev/null | sed -n 's/^[[:space:]]*deviceName[[:space:]]*=[[:space:]]*//p' | paste -sd, -)"
+row "compute devices" "$(/opt/miletos/llama.cpp/llama-server --list-devices 2>/dev/null | grep -E '^[[:space:]]+[^[:space:]]+:' | sed 's/^ *//' | paste -sd';' -)"
+echo
+if curl -fs -m 3 "http://127.0.0.1:$PORT/v1/models" >/dev/null; then
+  echo "asking the model..."
+  curl -fs -m 300 "http://127.0.0.1:$PORT/v1/chat/completions" -H 'Content-Type: application/json' \
+    -d '{"model":"local","max_tokens":96,"messages":[{"role":"user","content":"In one sentence: who was Thales of Miletus?"}]}' \
+  | python3 -c '
+import sys, json
+d = json.load(sys.stdin)
+print("  " + d["choices"][0]["message"]["content"].strip())
+u, t = d.get("usage", {}), d.get("timings", {})
+print("  ({} tokens, {:.1f} tokens/s)".format(u.get("completion_tokens", "?"), t.get("predicted_per_second", 0)))'
+else
+  echo "model server not answering on port $PORT - see: systemctl status miletos-llm, miletos-model list"
+fi

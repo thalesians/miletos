@@ -1,0 +1,5 @@
+# Extra Debian packages baked into the image, one per line.
+# Runtime libraries your src/ code needs go here (e.g. libzstd1); they are
+# also installed in the build root, so your code links against them.
+# openssh-server
+# htop

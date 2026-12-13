@@ -1,0 +1,7 @@
+chrony
+linuxptp
+ethtool
+rt-tests
+numactl
+hwloc-nox
+pps-tools

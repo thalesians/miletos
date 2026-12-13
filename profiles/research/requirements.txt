@@ -1,0 +1,15 @@
+# Python packages for /opt/miletos/research. The first build resolves the
+# newest compatible versions and records them in requirements.lock.<arch>;
+# later builds install exactly those. Re-resolve with PIP_UPDATE=1.
+numpy
+pandas
+scipy
+scikit-learn
+matplotlib
+torch
+tensorflow
+keras
+jupyterlab
+notebook
+ipykernel
+ipywidgets

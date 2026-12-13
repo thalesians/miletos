@@ -1,0 +1,23 @@
+#!/bin/bash
+# Start llama-server with the settings in /etc/miletos/llm.conf.
+MODEL="" PORT=8080 CONTEXT=32768 GPU_LAYERS=auto DEVICES=auto THREADS="" EXTRA_ARGS=""
+. /etc/miletos/llm.conf
+path="/var/lib/miletos/models/$MODEL"
+if [ ! -f "$path" ]; then
+  echo "miletos-llm: no model at $path - run: sudo miletos-model pull <name>  (see: miletos-model list)"
+  exit 0
+fi
+ngl=$GPU_LAYERS
+[ "$ngl" = auto ] && ngl=999          # llama.cpp uses a GPU if Vulkan finds one, else the CPU
+args=(-m "$path" --host 127.0.0.1 --port "$PORT" -c "$CONTEXT" -ngl "$ngl" --alias local --jinja)
+# With both CUDA and Vulkan backends, an NVIDIA card shows up once for each;
+# use only the CUDA devices then, so the model isn't split across one GPU twice.
+if [ "$DEVICES" = auto ]; then
+  DEVICES=$(/opt/miletos/llama.cpp/llama-server --list-devices 2>/dev/null \
+            | sed -n 's/^[[:space:]]*\(CUDA[0-9][0-9]*\):.*/\1/p' | paste -sd, -)
+fi
+[ -n "$DEVICES" ] && args+=(--device "$DEVICES")
+[ -n "$THREADS" ] && args+=(-t "$THREADS")
+# shellcheck disable=SC2206
+[ -n "$EXTRA_ARGS" ] && args+=($EXTRA_ARGS)
+exec /opt/miletos/llama.cpp/llama-server "${args[@]}"

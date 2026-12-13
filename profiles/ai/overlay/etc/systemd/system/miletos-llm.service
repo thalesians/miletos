@@ -1,0 +1,40 @@
+[Unit]
+Description=ΜΙΛΗΤΟΣ local model server (llama.cpp, loopback only)
+After=network.target
+
+[Service]
+ExecStart=/usr/lib/miletos/llm-start
+Restart=on-failure
+RestartSec=5
+
+# Runs as a throwaway user that can read the models and reach the GPU only.
+DynamicUser=yes
+SupplementaryGroups=render video
+CacheDirectory=miletos-llm
+Environment=XDG_CACHE_HOME=/var/cache/miletos-llm
+ReadOnlyPaths=/var/lib/miletos/models
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+DevicePolicy=closed
+DeviceAllow=char-drm rw
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+# No network except loopback: it serves 127.0.0.1 and never fetches anything.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+[Install]
+WantedBy=multi-user.target

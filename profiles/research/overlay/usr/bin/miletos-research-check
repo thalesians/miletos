@@ -1,0 +1,36 @@
+#!/bin/bash
+# miletos-research-check - show the research tool versions and run tiny
+# smoke tests of NumPy, PyTorch and TensorFlow/Keras.
+PY=/opt/miletos/research/bin/python
+row() { printf '%-14s %s\n' "$1" "$2"; }
+echo "ΜΙΛΗΤΟΣ research check"
+row "gcc"     "$(gcc -dumpfullversion 2>/dev/null || echo missing)"
+row "g++"     "$(g++ -dumpfullversion 2>/dev/null || echo missing)"
+row "gfortran" "$(gfortran -dumpfullversion 2>/dev/null || echo missing)"
+row "bibtex"  "$(bibtex -version 2>/dev/null | head -1 || echo missing)"
+row "biber"   "$(biber --version 2>/dev/null | head -1 || echo missing)"
+row "pdflatex" "$(pdflatex -version 2>/dev/null | head -1 || echo missing)"
+[ -x "$PY" ] || { echo "research environment missing: $PY"; exit 1; }
+TF_CPP_MIN_LOG_LEVEL=2 "$PY" - <<'PYEOF'
+import importlib, platform
+print(f"{'python':14s} {platform.python_version()}")
+for m in ["numpy", "pandas", "scipy", "sklearn", "matplotlib", "torch",
+          "tensorflow", "keras", "jupyterlab", "notebook"]:
+    try:
+        v = getattr(importlib.import_module(m), "__version__", "?")
+    except Exception as e:
+        v = f"FAILED ({type(e).__name__}: {e})"
+    print(f"{m:14s} {v}")
+print()
+import numpy as np
+a = np.random.default_rng(0).standard_normal((200, 200))
+print("numpy    ok: |inv(a) a - I| =", float(np.abs(np.linalg.inv(a) @ a - np.eye(200)).max()))
+import torch
+x = torch.randn(64, 64)
+print("torch    ok:", tuple((x @ x.T).shape), "threads", torch.get_num_threads())
+import keras, numpy as np
+m = keras.Sequential([keras.Input((4,)), keras.layers.Dense(8, activation="relu"), keras.layers.Dense(1)])
+m.compile(optimizer="adam", loss="mse")
+h = m.fit(np.random.rand(256, 4), np.random.rand(256, 1), epochs=2, verbose=0)
+print("keras    ok: backend", keras.backend.backend(), "loss", round(h.history["loss"][-1], 4))
+PYEOF

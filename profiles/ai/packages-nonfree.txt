@@ -1,0 +1,4 @@
+# GPU firmware (non-free-firmware; skipped with FREE_ONLY=1)
+firmware-amd-graphics
+firmware-nvidia-graphics
+firmware-misc-nonfree

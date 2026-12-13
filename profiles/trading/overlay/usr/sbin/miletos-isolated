@@ -1,0 +1,31 @@
+#!/bin/bash
+# miletos-isolated - run a program on the isolated (trading) CPUs.
+#
+#   sudo miletos-isolated [-p PRIO] [-c CPUS] [-u USER] -- program [args]
+#
+#   -p PRIO   real-time priority (SCHED_FIFO 1-98); default: normal scheduling
+#   -c CPUS   pin to these CPUs (default: all isolated CPUs)
+#   -u USER   run as USER (default: the user who ran sudo)
+#
+# The program runs in trading.slice with locked-memory limits lifted, in the
+# foreground, attached to your terminal.
+set -eu
+prio="" cpus="" user="${SUDO_USER:-root}"
+while getopts "p:c:u:h" o; do
+  case $o in
+    p) prio=$OPTARG ;; c) cpus=$OPTARG ;; u) user=$OPTARG ;;
+    *) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  esac
+done
+shift $((OPTIND - 1))
+[ $# -gt 0 ] || { echo "usage: sudo miletos-isolated [-p PRIO] [-c CPUS] -- program [args]" >&2; exit 2; }
+[ "$(id -u)" = 0 ] || { echo "miletos-isolated: run with sudo" >&2; exit 1; }
+ISOLATED_CPUS=""
+[ -r /run/miletos/lowlatency.env ] && . /run/miletos/lowlatency.env
+cpus=${cpus:-$ISOLATED_CPUS}
+[ -n "$cpus" ] || { echo "miletos-isolated: no isolated CPUs on this machine" >&2; exit 1; }
+props=(-p Slice=trading.slice -p User="$user" -p CPUAffinity="$cpus" -p LimitMEMLOCK=infinity)
+if [ -n "$prio" ]; then
+  props+=(-p CPUSchedulingPolicy=fifo -p CPUSchedulingPriority="$prio")
+fi
+exec systemd-run --quiet --pty --wait --collect --same-dir "${props[@]}" -- "$@"

@@ -1,0 +1,88 @@
+#!/bin/bash
+# miletos-agent - run an AI coding agent on the local model, confined to one folder.
+#
+#   sudo miletos-agent [opencode|aider] [DIR] [-- agent arguments]
+#
+# The agent runs as you, but sandboxed by systemd:
+#   - files:    only DIR is writable; the rest of your home is hidden; the
+#               system is read-only; your ~/.gitconfig is visible read-only
+#   - network:  loopback only (the local model server), nothing else
+#   - powers:   no privileges, no new privileges, no devices
+# Agent settings live in ~/.local/share/miletos-agent; session transcripts in
+# its transcripts/ folder.
+set -euo pipefail
+die() { echo "miletos-agent: $*" >&2; exit 1; }
+[ "$(id -u)" = 0 ] || die "run with sudo (it needs to set up the sandbox)"
+user=${SUDO_USER:-}
+[ -n "$user" ] && [ "$user" != root ] || die "run it with sudo from your own account"
+uhome=$(getent passwd "$user" | cut -d: -f6)
+harness=opencode
+case ${1:-} in opencode|aider) harness=$1; shift ;; esac
+dir=$PWD
+if [ $# -gt 0 ] && [ "$1" != -- ]; then dir=$1; shift; fi
+if [ "${1:-}" = -- ]; then shift; fi
+dir=$(realpath "$dir")
+[ -d "$dir" ] || die "$dir is not a folder"
+case $dir in
+  /|/home|"$uhome"|/etc|/etc/*|/usr|/usr/*|/var|/root|/root/*)
+    die "refusing to give the agent $dir; use a project folder" ;;
+esac
+[ "$(stat -c %U "$dir")" = "$user" ] || die "$dir is not owned by $user"
+
+PORT=8080 CONTEXT=32768
+# shellcheck source=/dev/null
+. /etc/miletos/llm.conf
+curl -fs -m 3 "http://127.0.0.1:$PORT/v1/models" >/dev/null \
+  || echo "miletos-agent: warning - model server not answering on port $PORT (systemctl status miletos-llm)" >&2
+
+ah="$uhome/.local/share/miletos-agent"
+sudo -u "$user" mkdir -p "$ah/transcripts" "$ah/.config/opencode"
+# Agent configuration pointing at the local OpenAI-compatible server.
+sudo -u "$user" tee "$ah/.config/opencode/opencode.json" >/dev/null <<JSON
+{
+  "\$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "miletos": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "ΜΙΛΗΤΟΣ local model",
+      "options": { "baseURL": "http://127.0.0.1:$PORT/v1", "apiKey": "local" },
+      "models": { "local": { "name": "local model", "limit": { "context": $CONTEXT, "output": 8192 } } }
+    }
+  },
+  "model": "miletos/local",
+  "autoupdate": false,
+  "share": "disabled"
+}
+JSON
+sudo -u "$user" tee "$ah/.aider.model.metadata.json" >/dev/null <<JSON
+{ "openai/local": { "max_input_tokens": $CONTEXT, "max_output_tokens": 8192,
+    "input_cost_per_token": 0, "output_cost_per_token": 0,
+    "litellm_provider": "openai", "mode": "chat" } }
+JSON
+
+case $harness in
+  opencode) cmd=(/usr/local/bin/opencode "$@") ;;
+  aider)    cmd=(/usr/local/bin/aider --openai-api-base "http://127.0.0.1:$PORT/v1"
+                 --openai-api-key local --model openai/local --no-check-update
+                 --no-show-release-notes --no-analytics --no-show-model-warnings "$@") ;;
+esac
+log="$ah/transcripts/$(date +%Y%m%d-%H%M%S)-$harness.log"
+printf -v cmdline '%q ' "${cmd[@]}"
+
+props=(-p User="$user" -p WorkingDirectory="$dir"
+  -p Environment="HOME=$ah" -p Environment="TERM=${TERM:-xterm-256color}"
+  -p Environment=AIDER_ANALYTICS=false -p Environment=LITELLM_LOCAL_MODEL_COST_MAP=True
+  -p ProtectHome=tmpfs -p BindPaths="$dir" -p BindPaths="$ah"
+  -p ProtectSystem=strict -p PrivateTmp=yes -p PrivateDevices=yes
+  -p NoNewPrivileges=yes -p CapabilityBoundingSet= -p RestrictSUIDSGID=yes
+  -p ProtectKernelTunables=yes -p ProtectKernelModules=yes -p ProtectKernelLogs=yes
+  -p ProtectControlGroups=yes -p ProtectClock=yes -p LockPersonality=yes
+  -p RestrictAddressFamilies="AF_UNIX AF_INET AF_INET6"
+  -p IPAddressDeny=any -p IPAddressAllow=localhost)
+if [ -f "$uhome/.gitconfig" ]; then
+  props+=(-p BindReadOnlyPaths="$uhome/.gitconfig:$ah/.gitconfig")
+fi
+
+echo "ΜΙΛΗΤΟΣ agent: $harness in $dir (loopback network only); transcript: $log"
+exec systemd-run --quiet --pty --wait --collect --unit="miletos-agent-$user-$$" \
+  "${props[@]}" -- /usr/bin/script -q -f -e -c "$cmdline" "$log"

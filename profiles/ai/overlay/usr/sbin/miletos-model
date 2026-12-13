@@ -1,0 +1,81 @@
+#!/bin/bash
+# miletos-model - manage local models for the ΜΙΛΗΤΟΣ model server.
+#
+#   miletos-model list                 catalogue, installed files, current model
+#   sudo miletos-model pull NAME|URL   download (verified against the SHA-256 lock)
+#   sudo miletos-model use NAME|FILE   make it the server's model and restart
+#   sudo miletos-model rm FILE         delete a model file
+set -euo pipefail
+DIR=/var/lib/miletos/models
+CAT=/etc/miletos/models.txt
+LOCK=/etc/miletos/models.lock
+CONF=/etc/miletos/llm.conf
+die() { echo "miletos-model: $*" >&2; exit 1; }
+need_root() { [ "$(id -u)" = 0 ] || die "run with sudo"; }
+lookup() { awk -v n="$1" '$1==n {print $2, $3}' "$CAT" 2>/dev/null; }
+current() { sed -n 's/^MODEL=//p' "$CONF" 2>/dev/null; }
+safe_name() { [[ $1 =~ ^[A-Za-z0-9._-]+$ ]] || die "invalid file name: $1"; }
+
+cmd=${1:-list}; shift || true
+case $cmd in
+  list)
+    echo "Catalogue ($CAT):"
+    grep -v '^\s*#' "$CAT" 2>/dev/null | awk 'NF>=3 {printf "  %-18s %s/%s\n", $1, $2, $3}'
+    echo; echo "Installed ($DIR):"
+    cur=$(current)
+    found=0
+    for f in "$DIR"/*.gguf; do
+      [ -e "$f" ] || continue
+      found=1
+      b=$(basename "$f"); mark=" "; [ "$b" = "$cur" ] && mark="*"
+      printf " %s %-40s %s\n" "$mark" "$b" "$(du -h "$f" | cut -f1)"
+    done
+    [ "$found" = 1 ] || echo "  (none)"
+    echo; echo "Server model: ${cur:-none}   (* = in use)"
+    ;;
+  pull)
+    need_root; [ $# -ge 1 ] || die "usage: miletos-model pull NAME|URL"
+    repo="" file=""
+    if [[ $1 == http*://* ]]; then
+      url=$1; file=$(basename "${url%%\?*}")
+    else
+      read -r repo file < <(lookup "$1") || true
+      [ -n "$file" ] || die "'$1' is not in $CAT"
+      url="https://huggingface.co/$repo/resolve/main/$file"
+    fi
+    safe_name "$file"
+    mkdir -p "$DIR"
+    tmp="$DIR/.$file.part"
+    echo "downloading $url"
+    curl -fL --retry 3 -C - -o "$tmp" "$url"
+    sum=$(sha256sum "$tmp" | cut -d' ' -f1)
+    known=$(awk -v f="$file" '$2==f {print $1}' "$LOCK" 2>/dev/null | head -1)
+    if [ -n "$known" ] && [ "$known" != "$sum" ]; then
+      rm -f -- "${tmp:?}"
+      die "SHA-256 mismatch for $file (expected $known, got $sum) - file discarded"
+    fi
+    if [ -z "$known" ]; then echo "$sum  $file" >> "$LOCK"; echo "recorded new SHA-256 in $LOCK"; fi
+    mv -- "$tmp" "$DIR/$file"; chmod 644 "$DIR/$file"
+    echo "ok: $DIR/$file ($sum)"
+    [ -f "$DIR/$(current)" ] || "$0" use "$file"
+    ;;
+  use)
+    need_root; [ $# -ge 1 ] || die "usage: miletos-model use NAME|FILE"
+    f=$1; cf=""
+    read -r _ cf < <(lookup "$1") || true
+    [ -n "$cf" ] && f=$cf
+    safe_name "$f"
+    [ -f "$DIR/$f" ] || die "$DIR/$f not found (pull it first)"
+    sed -i "s|^MODEL=.*|MODEL=$f|" "$CONF"
+    systemctl restart miletos-llm && echo "model server now uses $f"
+    ;;
+  rm)
+    need_root; [ $# -ge 1 ] || die "usage: miletos-model rm FILE"
+    target=${1:?}
+    safe_name "$target"
+    [ "$target" != "$(current)" ] || die "$target is in use; switch first (miletos-model use ...)"
+    [ -f "$DIR/$target" ] || die "$DIR/$target not found"
+    rm -i -- "${DIR:?}/${target:?}"
+    ;;
+  *) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac

@@ -1,0 +1,10 @@
+[Unit]
+Description=ΜΙΛΗΤΟΣ: keep CPUs out of deep idle states
+ConditionVirtualization=!wsl
+
+[Service]
+ExecStart=/usr/lib/miletos/hold-cpu-dma-latency
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

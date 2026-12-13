@@ -1,0 +1,6 @@
+# Model catalogue for miletos-model and AI_MODELS (build-time baking).
+# name            Hugging Face repo              file                        notes
+gpt-oss-20b       ggml-org/gpt-oss-20b-GGUF      gpt-oss-20b-mxfp4.gguf      # default: ~13 GB, mixture-of-experts (few active parameters) so usable on CPU; fits a 16 GB GPU
+#
+# Add your own lines in the same format. Any GGUF file works:
+#   sudo miletos-model pull https://huggingface.co/<repo>/resolve/main/<file>.gguf

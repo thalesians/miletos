@@ -1,0 +1,17 @@
+# Compilers and build tools (gcc, g++, make, libc headers)
+build-essential
+gfortran
+cmake
+pkg-config
+git
+curl
+# Python base for the research environment
+python3
+python3-venv
+python3-dev
+# LaTeX with BibTeX and biber
+texlive-latex-recommended
+texlive-fonts-recommended
+texlive-bibtex-extra
+biber
+latexmk

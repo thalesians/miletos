@@ -1,0 +1,9 @@
+#!/bin/bash
+# Keep CPUs out of deep idle states for as long as this process runs.
+DMA_LATENCY_US=0
+[ -r /etc/miletos/lowlatency.conf ] && . /etc/miletos/lowlatency.conf
+v=$DMA_LATENCY_US
+exec 3>/dev/cpu_dma_latency || exit 1
+printf "\\x$(printf %02x $((v & 255)))\\x$(printf %02x $((v >> 8 & 255)))\\x$(printf %02x $((v >> 16 & 255)))\\x$(printf %02x $((v >> 24 & 255)))" >&3
+echo "holding /dev/cpu_dma_latency at ${v} us"
+exec sleep infinity

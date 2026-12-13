@@ -1,0 +1,10 @@
+# Pinned versions for the ΜΙΛΗΤΟΣ ai edition (read by setup-rootfs.sh).
+LLAMA_TAG=b13235
+OPENCODE_VERSION=1.19.6
+# npm "integrity" values published for each platform package (verified on download)
+OPENCODE_SHA512_amd64=sha512-SUQS023u46+2+wMUej1Cm8VSFpHUd2c6cO4m2r7suRaCgrdIjR1iXr7ebl31xb/gHzaYS65xnj1fxRqHpzhU1A==
+OPENCODE_SHA512_arm64=sha512-WnlZe6BgxKMeauniWrfiKNSq2tkz4FGwAdsBMeN5WPwsxURVu6Qm2eQuv1SvmJYGEmNKxyVfX3m1worvcP+c9Q==
+AIDER_VERSION=0.86.2
+# Aider needs Python < 3.13; uv provides a private Python 3.12 for it.
+UV_VERSION=0.13.15
+AIDER_PYTHON=3.12

@@ -1,0 +1,13 @@
+[Unit]
+Description=ΜΙΛΗΤΟΣ example app (src/hello)
+
+[Service]
+ExecStart=/usr/local/bin/hello
+Restart=on-failure
+# Portrait on the screen/serial console as well as the journal;
+# the per-minute uptime log (stderr) goes to the journal only.
+StandardOutput=journal+console
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

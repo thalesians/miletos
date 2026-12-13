@@ -1,0 +1,23 @@
+#!/bin/bash
+# miletos-cuda-check - show the NVIDIA/CUDA setup: GPUs, driver, module
+# signatures, CUDA libraries and what llama.cpp sees.
+row() { printf '%-20s %s\n' "$1" "$2"; }
+# shellcheck source=/dev/null
+[ -r /etc/miletos/cuda.env ] && . /etc/miletos/cuda.env
+echo "ΜΙΛΗΤΟΣ CUDA check"
+row "NVIDIA GPUs (PCI)" "$(lspci -d 10de: 2>/dev/null | grep -ciE 'vga|3d|display') found"
+row "pinned versions" "driver ${NVIDIA_VERSION:-?}, CUDA ${CUDA_VERSION:-?}"
+row "kernel module" "$(modinfo -F version nvidia 2>/dev/null || echo 'not found')"
+row "module signer" "$(modinfo -F signer nvidia 2>/dev/null || echo '-') ($(modinfo -F sig_hashalgo nvidia 2>/dev/null || echo '-'))"
+row "module loaded" "$(lsmod | grep -q '^nvidia ' && echo yes || echo no)"
+row "nouveau loaded" "$(lsmod | grep -q '^nouveau ' && echo 'yes (should be no)' || echo no)"
+row "device files" "$(find /dev -maxdepth 1 -name 'nvidia*' -printf '%f ' 2>/dev/null)"
+row "nvcc" "$(command -v nvcc >/dev/null && nvcc --version | sed -n 's/.*release \([^,]*\).*/\1/p' || echo 'not installed (runtime only)')"
+row "libcudart" "$(ldconfig -p | grep -m1 -o 'libcudart.so.[0-9]*' || echo missing)"
+row "libcublas" "$(ldconfig -p | grep -m1 -o 'libcublas.so.[0-9]*' || echo missing)"
+echo
+nvidia-smi --query-gpu=index,name,driver_version,memory.total,compute_cap --format=csv 2>&1 | sed 's/^/  /'
+if [ -x /opt/miletos/llama.cpp/llama-server ]; then
+  echo; echo "llama.cpp devices:"
+  /opt/miletos/llama.cpp/llama-server --list-devices 2>/dev/null | sed -n '/Available/,$p' | sed 's/^/  /'
+fi

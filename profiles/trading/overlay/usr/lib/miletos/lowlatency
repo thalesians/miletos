@@ -1,0 +1,63 @@
+#!/bin/bash
+# miletos-lowlatency: apply the ΜΙΛΗΤΟΣ low-latency tuning (run at boot).
+set -u
+. /usr/lib/miletos/cpulist
+ISOLATED_CPUS=auto HUGEPAGES_2M=512 CPU_GOVERNOR=performance THP=madvise
+[ -r /etc/miletos/lowlatency.conf ] && . /etc/miletos/lowlatency.conf
+
+say() { echo "miletos-lowlatency: $*"; }
+put() { [ -w "$1" ] && echo "$2" > "$1" 2>/dev/null; }
+
+online=$(cat /sys/devices/system/cpu/online)
+n=$(cpulist_expand "$online" | wc -l)
+boot_iso=$(cat /sys/devices/system/cpu/isolated 2>/dev/null)
+
+if [ "$ISOLATED_CPUS" = auto ]; then
+  if [ -n "$boot_iso" ]; then
+    iso=$boot_iso
+  elif [ "$n" -ge 4 ]; then
+    hk0=$(cat /sys/devices/system/cpu/cpu0/topology/thread_siblings_list 2>/dev/null || echo 0)
+    iso=$(cpulist_minus "$online" "$hk0")
+  else
+    iso=""
+  fi
+else
+  iso=$ISOLATED_CPUS
+fi
+hk=$(cpulist_minus "$online" "$iso")
+[ -n "$hk" ] || { say "no housekeeping CPUs left; not isolating"; iso=""; hk=$online; }
+say "online=$online housekeeping=$hk isolated=${iso:-none} (boot-isolated=${boot_iso:-none})"
+
+# Keep the system, user sessions and init off the trading CPUs.
+if [ -n "$iso" ]; then
+  for u in system.slice user.slice init.scope; do
+    systemctl set-property --runtime "$u" AllowedCPUs="$hk" || true
+  done
+  systemctl set-property --runtime trading.slice AllowedCPUs="$iso" || true
+fi
+
+# Interrupts and kernel work queues on housekeeping CPUs.
+for d in /proc/irq/[0-9]*; do put "$d/smp_affinity_list" "$hk"; done
+mask=$(cpulist_mask "$hk")
+if [ -n "$mask" ]; then
+  put /proc/irq/default_smp_affinity "$mask"
+  put /sys/devices/virtual/workqueue/cpumask "$mask"
+fi
+
+# Frequency, huge pages, scheduler and VM noise.
+if [ -n "$CPU_GOVERNOR" ]; then
+  for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do put "$g" "$CPU_GOVERNOR"; done
+fi
+put /sys/kernel/mm/transparent_hugepage/enabled "$THP"
+put /sys/kernel/mm/transparent_hugepage/defrag madvise
+put /proc/sys/vm/nr_hugepages "$HUGEPAGES_2M"
+put /proc/sys/kernel/timer_migration 0
+put /proc/sys/vm/stat_interval 10
+put /proc/sys/kernel/numa_balancing 0
+
+mkdir -p /run/miletos
+cat > /run/miletos/lowlatency.env <<EOT
+HOUSEKEEPING_CPUS=$hk
+ISOLATED_CPUS=$iso
+EOT
+say "huge pages: $(cat /proc/sys/vm/nr_hugepages) x 2 MiB; governor: ${CPU_GOVERNOR:-unchanged}; THP: $THP"

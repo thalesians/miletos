@@ -1,0 +1,10 @@
+# Pinned NVIDIA versions for the ΜΙΛΗΤΟΣ cuda edition.
+# Kernel modules (open source, built for this kernel and signed with your key)
+# and the user-space driver must be exactly the same version.
+NVIDIA_VERSION=620.85.02
+# CUDA compiler and libraries (NVIDIA's Debian 13 repository); R620 pairs with 13.5
+CUDA_VERSION=13.5
+# GPU generations to compile llama.cpp's CUDA backend for (compute capability):
+# 75 Turing (RTX 20, T4), 80/86 Ampere (A100, RTX 30), 89 Ada (RTX 40, L4),
+# 90 Hopper (H100), 100 Blackwell (B200), 120 Blackwell (RTX 50)
+CUDA_ARCHS="75;80;86;89;90;100;120"

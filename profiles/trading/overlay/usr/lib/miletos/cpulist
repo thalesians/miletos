@@ -1,0 +1,24 @@
+# Helpers for CPU lists such as "0-3,6" (sourced by the miletos scripts).
+cpulist_expand() {      # "0-3,6" -> one CPU number per line
+  local IFS=, r
+  for r in $1; do
+    [ -z "$r" ] && continue
+    if [[ $r == *-* ]]; then seq "${r%-*}" "${r#*-}"; else echo "$r"; fi
+  done
+}
+cpulist_compress() {    # numbers on stdin -> "0-3,6"
+  sort -n | uniq | awk 'NR==1{s=p=$1;next} $1==p+1{p=$1;next}
+    {printf "%s%s,", s, (s==p?"":"-" p); s=p=$1}
+    END{if (NR) printf "%s%s", s, (s==p?"":"-" p)}'
+}
+cpulist_minus() {       # A minus B
+  comm -23 <(cpulist_expand "$1" | sort) <(cpulist_expand "$2" | sort) | cpulist_compress
+}
+cpulist_mask() {        # "0-3" -> hex mask "f" (up to 64 CPUs, else empty)
+  local m=0 c
+  for c in $(cpulist_expand "$1"); do
+    [ "$c" -ge 63 ] && { echo ""; return; }
+    m=$(( m | (1 << c) ))
+  done
+  printf '%x\n' "$m"
+}

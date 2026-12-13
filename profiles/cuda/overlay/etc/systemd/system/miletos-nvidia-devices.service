@@ -1,0 +1,15 @@
+[Unit]
+Description=ΜΙΛΗΤΟΣ: load the NVIDIA driver and create its device files
+Before=miletos-llm.service
+ConditionPathExists=/usr/bin/nvidia-modprobe
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# Creates /dev/nvidia0.., /dev/nvidiactl and /dev/nvidia-uvm, so unprivileged
+# services (the model server) can use the GPUs without setuid helpers.
+ExecStart=-/usr/bin/nvidia-modprobe -u -c=0
+ExecStart=-/usr/bin/nvidia-smi -L
+
+[Install]
+WantedBy=multi-user.target

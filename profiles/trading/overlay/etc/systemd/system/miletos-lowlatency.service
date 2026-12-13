@@ -1,0 +1,13 @@
+[Unit]
+Description=ΜΙΛΗΤΟΣ low-latency tuning (CPU isolation, IRQs, huge pages)
+ConditionVirtualization=!wsl
+After=systemd-sysctl.service
+Before=multi-user.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/miletos/lowlatency
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,4 @@
+# Build-only packages, installed in the build root but NOT in the image,
+# one per line. Put the -dev package here and its runtime library in
+# packages.txt. build-essential (gcc, g++, make, libc6-dev) is always there.
+# libzstd-dev

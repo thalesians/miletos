@@ -53,7 +53,9 @@
 #                           kept in keys/ - back it up, never ship it.
 #   UBOOT_REF=v2026.10      U-Boot release tag
 #   ATF_REF=lts-v2.14       TF-A long-term-support branch
-#   ROOT_PASSWORD=miletos   root password baked into the image (change it!)
+#   ROOT_PASSWORD=miletos   root password baked into the image
+#   FORCE_PASSWORD_CHANGE=1 root must choose a new password at first login
+#                           (0 to skip, e.g. for unattended test machines)
 #   ROOT_MB=2048            minimum root partition size in MiB
 #   JOBS=N                  parallel make jobs (default: nproc)
 #   PROFILE=standard        edition(s) from profiles/<name>/, comma-separated:
@@ -91,6 +93,7 @@ ROOT_PASSWORD="${ROOT_PASSWORD:-miletos}"
 OS_NAME="ΜΙΛΗΤΟΣ"   # display name (Greek capitals; no accents in all-caps)
 OS_ID="miletos"     # ASCII name for hostnames, files, WSL, kernel version
 ROOT_MB="${ROOT_MB:-2048}"
+FORCE_PASSWORD_CHANGE="${FORCE_PASSWORD_CHANGE:-1}"
 JOBS="${JOBS:-$(nproc)}"
 PROFILE="${PROFILE:-standard}"
 PROFILES=()                      # active editions, in the order given
@@ -130,7 +133,7 @@ log()  { printf '\n==> %s\n' "$*"; }
 warn() { printf 'WARNING: %s\n' "$*" >&2; }
 die()  { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
-usage() { sed -n '2,69p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0; }
+usage() { sed -n '2,71p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0; }
 
 set_target() {
   case "$TARGET" in
@@ -260,6 +263,7 @@ debstrap() { # dest packages(csv) [arch]
   [[ -n "$keyring" ]] || die "Debian archive keyring missing; run './prep.sh deps'"
   if [[ $arch == arm64 ]]; then ensure_binfmt; fi
   safe_rm "$dest"
+  mkdir -p "$(dirname "$dest")"   # mmdebstrap needs the parent folder to exist
   local mirror="$MIRROR" security="$SECURITY_MIRROR" opts=() lines=()
   if [[ -n "$DEBIAN_SNAPSHOT" ]]; then
     mirror="https://snapshot.debian.org/archive/debian/$DEBIAN_SNAPSHOT"
@@ -650,6 +654,10 @@ EOF
   # Root password
   local hash; hash="$(openssl passwd -6 "$ROOT_PASSWORD")"
   sudo sed -i "s|^root:[^:]*:|root:${hash}:|" "$R/etc/shadow"
+  # Force a new password at first login (field 3 = 0), unless asked not to.
+  if [[ "$FORCE_PASSWORD_CHANGE" == 1 ]]; then
+    sudo sed -i 's|^\(root:[^:]*\):[^:]*:|\1:0:|' "$R/etc/shadow"
+  fi
 
   # Kernel modules (owned by root)
   sudo mkdir -p "$R/usr/lib/modules"
@@ -871,7 +879,11 @@ EOF
   write_manifest
 
   log "Done: $IMG ($(du -h --apparent-size "$IMG" | cut -f1))"
-  echo "  Log in as root / '$ROOT_PASSWORD' and change it with 'passwd'."
+  if [[ "$FORCE_PASSWORD_CHANGE" == 1 ]]; then
+    echo "  Log in as root / '$ROOT_PASSWORD'; you'll be asked to choose a new password."
+  else
+    echo "  Log in as root / '$ROOT_PASSWORD' and change it with 'passwd'."
+  fi
 }
 
 repo_line() { # dir -> "name url ref commit"

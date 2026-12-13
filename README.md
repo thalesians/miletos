@@ -37,8 +37,9 @@ What you get:
 12. [The cuda edition (NVIDIA GPUs)](#the-cuda-edition-nvidia-gpus)
 13. [The trading edition (low latency)](#the-trading-edition-low-latency)
 14. [Security](#security)
-15. [Project layout](#project-layout)
-16. [Troubleshooting](#troubleshooting)
+15. [Releasing](#releasing)
+16. [Project layout](#project-layout)
+17. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -72,7 +73,7 @@ chmod +x prep.sh
 For the PinePhone, use `-t pinephone` instead (see
 [Targets and outputs](#targets-and-outputs)).
 
-Log in as `root` with password `miletos`, then change it with `passwd`.
+Log in as `root` with password `miletos`; you'll be asked to choose a new one.
 
 A full first build takes a while: Debian trees, the tool root and a full kernel.
 Later builds reuse almost everything.
@@ -159,6 +160,7 @@ Put them before the command, e.g. `MODSIGN=mldsa87 ./prep.sh -t pc`.
 | `UBOOT_REF` | `v2026.10` | U-Boot release tag. |
 | `ATF_REF` | `lts-v2.14` | TF-A long-term-support branch. |
 | `ROOT_PASSWORD` | `miletos` | Root password baked into the image. |
+| `FORCE_PASSWORD_CHANGE` | `1` | Root must choose a new password at first login (`0` to skip). |
 | `ROOT_MB` | `2048` | Minimum root partition size in MiB. |
 | `JOBS` | `nproc` | Parallel build jobs. |
 
@@ -597,6 +599,36 @@ the script unmounts first and refuses to proceed if anything is still mounted.
 **Not yet done:** UEFI Secure Boot signing and signed images. Post-quantum
 Secure Boot is still emerging in PC firmware.
 
+## Releasing
+
+`release.sh` packages whatever is in `out/` for a GitHub release:
+
+```sh
+./release.sh v2026.12.0              # prepare release/v2026.12.0/ and check it
+./release.sh v2026.12.0 --publish    # create the GitHub release (needs gh)
+```
+
+It does the following:
+
+- **Compresses** each image with xz. balenaEtcher, Rufus and Raspberry Pi
+  Imager read `.img.xz` directly.
+- **Adds** the `.wsl` packages, manifests and source bundles.
+- **Refuses cuda images**, which contain NVIDIA's proprietary software.
+- **Splits** files over GitHub's 2 GiB limit into `.part00`, `.part01`, ...
+  and records checksums of both the parts and the joined file.
+- **Signs** `SHA256SUMS` with **ML-DSA-65** (post-quantum) and **Ed25519**.
+- **Writes** `NOTES.md` with install and verification instructions, used as
+  the release text.
+
+**Release signing keys:**
+
+- **Private keys:** created on first use in `keys/`. Back them up, and never
+  commit or share them.
+- **Public keys:** go to `release-keys/`. Commit them, so users can check
+  releases against keys published in the repository.
+- **Where ML-DSA signing runs:** it needs OpenSSL 3.5. If your host's OpenSSL
+  is older, the script uses the Debian tool root's.
+
 ## Project layout
 
 ```
@@ -616,7 +648,9 @@ enable.txt               units enabled at boot
 packages.txt             extra packages for the image
 dev-packages.txt         build-only packages
 wsl/miletos.ico          icon for the WSL package
-keys/                    module signing keys (created on first build; private!)
+release.sh               packages out/ for a GitHub release (see Releasing)
+keys/                    module and release signing keys (private! never commit)
+release-keys/            release signing public keys (commit these)
 
 linux/ u-boot/ arm-trusted-firmware/ nvidia-open/
                          pinned sources (created by fetch)

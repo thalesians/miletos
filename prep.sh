@@ -545,7 +545,8 @@ step_kernel() {
                "$LINUX_DIR/arch/arm64/Kconfig.platforms")
   fi
 
-  local req="$BUILD/required.frag" opt="$BUILD/optional.frag"
+  local kdir; kdir="$(dirname "$KBUILD")"
+  local req="$kdir/required.frag" opt="$kdir/optional.frag"
   write_fragments "$req" "$opt"
   modsign_fragment "$req"
   (cd "$LINUX_DIR" && ARCH="$KARCH" scripts/kconfig/merge_config.sh -m -O "$KBUILD" \
@@ -1094,6 +1095,7 @@ main() {
   done
   set_target
   check_env
+  mkdir -p "$BUILD" "$(dirname "$KBUILD")"
   local st
   for st in "$ROOT"/build/toolroot/.thalix-stamp "$ROOT"/build/*/sysroot/.thalix-stamp; do
     if [[ -f "$st" ]]; then sudo mv "$st" "${st%/*}/.miletos-stamp"; fi

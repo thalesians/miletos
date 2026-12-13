@@ -792,6 +792,14 @@ step_overlay() {
     [[ -d "$o" ]] || continue
     log "Applying ${o#"$ROOT"/}/"
     sudo cp -r --preserve=mode "$o/." "$ROOTFS/"
+    # Configuration under /etc never needs execute bits (systemd warns about
+    # them); they can creep in through Windows or Git checkouts.
+    if [[ -d "$o/etc" ]]; then
+      local rel
+      while IFS= read -r rel; do
+        sudo chmod a-x "$ROOTFS/etc/$rel"
+      done < <(find "$o/etc" -type f -printf '%P\n')
+    fi
   done
   local units=() lst lists=()
   mapfile -t lists < <(profile_files enable.txt)
@@ -1101,8 +1109,6 @@ main() {
   done
 }
 
-main "$@"
-
 # Copy models named in AI_MODELS into the image, downloading them once into
 # build/models and checking each against its edition's models.lock (SHA-256,
 # recorded on first download).
@@ -1141,3 +1147,5 @@ bake_models() {
     sudo sed -i "s|^MODEL=.*|MODEL=$first|" "$conf"
   fi
 }
+
+main "$@"

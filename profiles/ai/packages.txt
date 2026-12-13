@@ -5,6 +5,7 @@ git
 pkg-config
 libvulkan-dev
 glslc
+spirv-headers
 # Running on GPUs: Vulkan loader + Mesa drivers (AMD, Intel, NVIDIA via NVK)
 libvulkan1
 mesa-vulkan-drivers

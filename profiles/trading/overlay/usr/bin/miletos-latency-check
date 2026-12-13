@@ -15,7 +15,7 @@ row "boot isolcpus" "$(cat /sys/devices/system/cpu/isolated 2>/dev/null)"
 row "nohz_full" "$(cat /sys/devices/system/cpu/nohz_full 2>/dev/null)"
 row "governors" "$(cat /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor 2>/dev/null | sort -u | tr '\n' ' ')"
 row "huge pages (2 MiB)" "$(awk '/HugePages_Total/{t=$2} /HugePages_Free/{f=$2} END{print t" total, "f" free"}' /proc/meminfo)"
-row "THP" "$(sed 's/.*\[\(.*\)\].*/\1/' /sys/kernel/mm/transparent_hugepage/enabled 2>/dev/null)"
+row "THP" "$(sed 's/.*\[\(.*\)\].*/\1/' /sys/kernel/mm/transparent_hugepage/enabled 2>/dev/null || echo 'n/a (real-time kernel)')"
 row "PTP clocks" "$(ls /dev/ptp* 2>/dev/null | tr '\n' ' ')"
 if command -v chronyc >/dev/null; then
   row "clock" "$(chronyc -n tracking 2>/dev/null | awk -F': *' '/^System time/{print $2}')"

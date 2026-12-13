@@ -1,5 +1,7 @@
 # Pinned versions for the ΜΙΛΗΤΟΣ ai edition (read by setup-rootfs.sh).
 LLAMA_TAG=b13235
+# SPIR-V headers for the Vulkan backend, used only if Debian's lack the CMake config
+SPIRV_HEADERS_TAG=vulkan-sdk-1.4.363.0
 OPENCODE_VERSION=1.19.6
 # npm "integrity" values published for each platform package (verified on download)
 OPENCODE_SHA512_amd64=sha512-SUQS023u46+2+wMUej1Cm8VSFpHUd2c6cO4m2r7suRaCgrdIjR1iXr7ebl31xb/gHzaYS65xnj1fxRqHpzhU1A==

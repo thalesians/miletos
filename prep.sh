@@ -235,16 +235,39 @@ debian_keyring() {
   done
 }
 
+binfmt_ok() { # an enabled kernel handler runs arm64 programs through qemu
+  local f
+  for f in /proc/sys/fs/binfmt_misc/*; do
+    [[ -f $f && $f != */register && $f != */status ]] || continue
+    if grep -qx enabled "$f" 2>/dev/null && grep -q '^interpreter .*aarch64' "$f" 2>/dev/null; then
+      return 0
+    fi
+  done
+  return 1
+}
+
 ensure_binfmt() {
-  local bm=/proc/sys/fs/binfmt_misc
+  local bm=/proc/sys/fs/binfmt_misc conf line
   if [[ -d $bm ]] && ! mountpoint -q $bm; then
     sudo mount -t binfmt_misc binfmt_misc $bm || true
   fi
-  if [[ ! -e $bm/qemu-aarch64 ]]; then
-    sudo update-binfmts --enable qemu-aarch64 2>/dev/null \
-      || sudo systemctl restart systemd-binfmt 2>/dev/null || true
+  binfmt_ok && return 0
+  sudo update-binfmts --enable qemu-aarch64 2>/dev/null \
+    || sudo systemctl restart systemd-binfmt 2>/dev/null || true
+  binfmt_ok && return 0
+  # Without systemd (common in WSL) nothing loads qemu's registration at boot:
+  # register it directly from qemu's own binfmt.d file.
+  for conf in /usr/lib/binfmt.d/qemu-aarch64*.conf; do
+    [[ -f $conf ]] || continue
+    line="$(grep -m1 '^:' "$conf")" || continue
+    echo "  registering arm64 emulation from $conf"
+    printf '%s\n' "$line" | sudo tee "$bm/register" >/dev/null || true
+  done
+  binfmt_ok && return 0
+  if ! compgen -G '/usr/lib/binfmt.d/qemu-aarch64*.conf' >/dev/null; then
+    die "arm64 emulation isn't installed: sudo apt install qemu-user-static (or qemu-user-binfmt), then retry"
   fi
-  [[ -e $bm/qemu-aarch64 ]] || die "arm64 programs can't run here (qemu binfmt not registered).
+  die "arm64 programs can't run here (qemu binfmt not registered).
 In WSL: add '[boot]' and 'systemd=true' to /etc/wsl.conf, run 'wsl --shutdown'
 from Windows, reopen WSL and retry."
 }

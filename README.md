@@ -496,6 +496,10 @@ doesn't disturb the standard build. Combine it with research as
 **Kernel:**
 
 - real-time (`PREEMPT_RT`), with a 1000 Hz timer;
+- explicit huge pages (`HUGETLBFS`). The real-time kernel has no transparent
+  huge pages, because their background compaction causes latency spikes, so
+  allocate huge pages explicitly (`mmap` with `MAP_HUGETLB`, or
+  `/dev/hugepages`);
 - tickless operation on isolated CPUs (`NO_HZ_FULL`);
 - huge pages, PTP and PPS support;
 - boot arguments `skew_tick=1 nowatchdog`;
@@ -524,7 +528,7 @@ apply changes with `systemctl restart miletos-lowlatency`):
 | `ISOLATED_CPUS` | `auto` |
 | `HUGEPAGES_2M` | `512` (1 GiB) |
 | `CPU_GOVERNOR` | `performance` |
-| `THP` (transparent huge pages) | `madvise` |
+| `THP` (transparent huge pages) | `madvise`; ignored on the real-time kernel, which has none |
 | `DMA_LATENCY_US` | `0`: CPUs stay out of deep idle states (held by `miletos-cpu-dma-latency.service`) |
 
 The service also moves interrupts and kernel work queues to the housekeeping

@@ -60,4 +60,5 @@ cat > /run/miletos/lowlatency.env <<EOT
 HOUSEKEEPING_CPUS=$hk
 ISOLATED_CPUS=$iso
 EOT
-say "huge pages: $(cat /proc/sys/vm/nr_hugepages) x 2 MiB; governor: ${CPU_GOVERNOR:-unchanged}; THP: $THP"
+thp_state=$THP; [ -e /sys/kernel/mm/transparent_hugepage/enabled ] || thp_state="n/a (real-time kernel)"
+say "huge pages: $(cat /proc/sys/vm/nr_hugepages) x 2 MiB; governor: ${CPU_GOVERNOR:-unchanged}; THP: $thp_state"

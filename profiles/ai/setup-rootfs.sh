@@ -19,6 +19,20 @@ args=(-DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON -DGGML_NATIVE=OFF -DGGML
       -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON "-DCMAKE_INSTALL_RPATH=\$ORIGIN")
 if [ "$DEB_ARCH" = amd64 ]; then
   args+=(-DGGML_CPU_ALL_VARIANTS=ON -DGGML_VULKAN=ON)
+  # The Vulkan backend needs SPIR-V Headers' CMake package. Debian's
+  # spirv-headers should provide it; if not, install the pinned upstream
+  # headers (header-only, seconds) into a build-time prefix.
+  if ! find /usr -path '*cmake*' -name 'SPIRV-HeadersConfig.cmake' 2>/dev/null | grep -q .; then
+    echo "ai: SPIR-V Headers CMake package not in Debian's; using $SPIRV_HEADERS_TAG"
+    sh_src=/tmp/spirv-headers
+    rm -rf -- "${sh_src:?}"
+    git -c advice.detachedHead=false clone -q --depth 1 --branch "$SPIRV_HEADERS_TAG" \
+      https://github.com/KhronosGroup/SPIRV-Headers "$sh_src"
+    cmake -S "$sh_src" -B "$sh_src/build" -DCMAKE_INSTALL_PREFIX=/tmp/spirv-prefix \
+      -DSPIRV_HEADERS_ENABLE_TESTS=OFF > /dev/null
+    cmake --install "$sh_src/build" > /dev/null
+    args+=(-DCMAKE_PREFIX_PATH=/tmp/spirv-prefix)
+  fi
 fi
 if [ -r /etc/miletos/cuda.env ]; then          # cuda edition present
   # shellcheck source=/dev/null
@@ -26,14 +40,16 @@ if [ -r /etc/miletos/cuda.env ]; then          # cuda edition present
   args+=(-DGGML_CUDA=ON "-DCMAKE_CUDA_ARCHITECTURES=$CUDA_ARCHS" "-DCMAKE_CUDA_COMPILER=$CUDA_HOME/bin/nvcc")
   echo "ai: including the CUDA backend (GPU generations $CUDA_ARCHS; this takes a while)"
 fi
-cmake -S "$src" -B "$src/build" "${args[@]}" > /tmp/llama-cmake.log
-cmake --build "$src/build" -j"$JOBS" > /tmp/llama-build.log
+cmake -S "$src" -B "$src/build" "${args[@]}" > /tmp/llama-cmake.log 2>&1 \
+  || { tail -30 /tmp/llama-cmake.log >&2; exit 1; }
+cmake --build "$src/build" -j"$JOBS" > /tmp/llama-build.log 2>&1 \
+  || { grep -E 'error|Error' /tmp/llama-build.log | head -20 >&2; tail -10 /tmp/llama-build.log >&2; exit 1; }
 inst=/opt/miletos/llama.cpp
 rm -rf -- "${inst:?}"
 mkdir -p "$inst"
 cp -a "$src/build/bin/." "$inst/"
 for b in llama-server llama-cli llama-bench; do ln -sf "$inst/$b" "/usr/local/bin/$b"; done
-rm -rf -- "${src:?}"
+rm -rf -- "${src:?}" /tmp/spirv-headers /tmp/spirv-prefix
 "$inst/llama-server" --version 2>&1 | grep -m1 version || true
 
 # ---- OpenCode: pinned npm platform package, checked against its published hash
